@@ -101,6 +101,7 @@ export default function StarAssessment({ onClose, onResult, entryPoint = 'accoun
   const startedAtRef = useRef(null)   // set when the camera is live, for duration
 
   const [phase, setPhase] = useState('loading') // loading | intro | countdown | recording | computing | results | error
+  const close = () => onClose(phase === 'results') // tells the page whether the scan was finished
   const [moveIdx, setMoveIdx] = useState(0)
   const [countdown, setCountdown] = useState(3)
   const [timeLeft, setTimeLeft] = useState(0)
@@ -279,7 +280,7 @@ export default function StarAssessment({ onClose, onResult, entryPoint = 'accoun
         <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} />
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/70" />
 
-        <button onClick={onClose} className="absolute top-4 left-4 w-10 h-10 rounded-full bg-black/50 backdrop-blur flex items-center justify-center z-10">
+        <button onClick={close} className="absolute top-4 left-4 w-10 h-10 rounded-full bg-black/50 backdrop-blur flex items-center justify-center z-10">
           <X size={20} className="text-white" />
         </button>
 
@@ -294,7 +295,7 @@ export default function StarAssessment({ onClose, onResult, entryPoint = 'accoun
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center">
             <p className="text-white font-bold text-lg">Camera needed</p>
             <p className="text-star-grey text-sm">Allow camera access and try again, Account → Star Assessment.</p>
-            <button onClick={onClose} className="px-6 py-2.5 bg-star-yellow text-black rounded-xl text-sm font-bold">Go back</button>
+            <button onClick={close} className="px-6 py-2.5 bg-star-yellow text-black rounded-xl text-sm font-bold">Go back</button>
           </div>
         )}
 
@@ -368,7 +369,7 @@ export default function StarAssessment({ onClose, onResult, entryPoint = 'accoun
             transition={{ type: 'spring', damping: 30, stiffness: 260 }}
             className="absolute inset-0 bg-star-black overflow-y-auto">
             <div className="min-h-full flex flex-col items-center justify-center px-6 py-10 text-center">
-              <button onClick={onClose} className="absolute top-4 right-4 w-10 h-10 rounded-full bg-star-card border border-star-border flex items-center justify-center">
+              <button onClick={close} className="absolute top-4 right-4 w-10 h-10 rounded-full bg-star-card border border-star-border flex items-center justify-center">
                 <X size={18} className="text-white" />
               </button>
               <p className="text-star-yellow text-xs font-bold tracking-widest uppercase mb-1">Your Star Score</p>
@@ -422,7 +423,7 @@ export default function StarAssessment({ onClose, onResult, entryPoint = 'accoun
               )}
 
               <div className="flex gap-3 mt-7">
-                <button onClick={onClose} className="px-6 py-3 rounded-full bg-star-yellow text-black font-bold text-sm">Done</button>
+                <button onClick={close} className="px-6 py-3 rounded-full bg-star-yellow text-black font-bold text-sm">Done</button>
               </div>
 
               {/* Fitness/medical disclaimer, [ATTORNEY TO FINALIZE wording] */}

@@ -56,6 +56,7 @@ export default function Account() {
   const [deleteErr, setDeleteErr] = useState(null)
   const [showAssessment, setShowAssessment] = useState(false)
   const [history, setHistory] = useState(null)
+  const [unread, setUnread] = useState(false) // the scores could not be loaded, which is not the same as having none
   const [billingErr, setBillingErr] = useState(null)
   const [billingLoading, setBillingLoading] = useState(false)
 
@@ -67,11 +68,13 @@ export default function Account() {
 
   async function loadHistory() {
     if (!session?.access_token) return
+    setUnread(false)
     try {
       const res = await fetch('/api/assessment/history', { headers: { Authorization: `Bearer ${session.access_token}` } })
+      if (!res.ok) throw new Error('not loaded')
       const data = await res.json()
       setHistory(data.history || [])
-    } catch { setHistory([]) }
+    } catch { setUnread(true) }
   }
   useEffect(() => { loadHistory() }, [session?.access_token])
 
@@ -185,7 +188,9 @@ export default function Account() {
               <p className="text-white font-bold">Your Star Score</p>
             </div>
 
-            {history === null ? (
+            {history === null && unread ? (
+              <p className="text-star-grey text-sm">We could not load your score. <button onClick={loadHistory} className="text-star-yellow font-semibold underline">Try again</button></p>
+            ) : history === null ? (
               <div className="flex items-center gap-2 text-star-grey text-sm py-3"><Loader2 size={14} className="animate-spin" /> Loading…</div>
             ) : history.length === 0 ? (
               <>
@@ -371,7 +376,7 @@ export default function Account() {
           <StarAssessment
             entryPoint="account"
             isFirstEver={Array.isArray(history) && history.length === 0}
-            onClose={() => { setShowAssessment(false); loadHistory(); logWorkout('assessment', 'star-assessment') }}
+            onClose={done => { setShowAssessment(false); loadHistory(); if (done) logWorkout('assessment', 'star-assessment') }}
           />
         )}
       </AnimatePresence>

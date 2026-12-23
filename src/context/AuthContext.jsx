@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { setUser as setAnalyticsUser, track } from '../lib/analytics'
 
@@ -41,19 +41,28 @@ export function AuthProvider({ children }) {
   })
   const closeAuth = () => setAuthModal((s) => ({ ...s, open: false }))
 
+  // A weak connection is not a cancelled plan: keep the plan we already know, and
+  // try twice more before giving up. Whose plan it is gets checked every time, so
+  // a slow answer never lands on someone else's login.
+  const planOwner = useRef(null)
   async function refreshEntitlement(activeSession) {
-    const s = activeSession ?? session
-    if (!s?.access_token) { setEntitlement(null); setSubscription(null); return null }
-    try {
-      const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${s.access_token}` } })
-      if (!res.ok) throw new Error('failed')
-      const data = await res.json()
-      setEntitlement(data.entitlement)
-      setSubscription(data.subscription)
-      return data.entitlement
-    } catch {
-      setEntitlement(null); setSubscription(null); return null
+    const s = activeSession ?? session, id = s?.user?.id
+    if (!s?.access_token) { planOwner.current = null; setEntitlement(null); setSubscription(null); return null }
+    if (planOwner.current !== id) { planOwner.current = id; setEntitlement(null); setSubscription(null) }
+    for (const wait of [0, 1500, 4000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait))
+      if (planOwner.current !== id) return null
+      try {
+        const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${s.access_token}` } })
+        if (!res.ok) throw new Error('failed')
+        const data = await res.json()
+        if (planOwner.current !== id) return null
+        setEntitlement(data.entitlement)
+        setSubscription(data.subscription)
+        return data.entitlement
+      } catch { /* try again */ }
     }
+    return null
   }
 
   // ── Consents (liability waiver + biometric) logged to the account ──
@@ -138,7 +147,7 @@ export function AuthProvider({ children }) {
       setSession(session)
       setUser(session?.user ?? null)
       if (session) { refreshEntitlement(session); refreshConsents(session) }
-      else { setEntitlement(null); setSubscription(null); setConsents({ liability_waiver: false, biometric: false }) }
+      else { planOwner.current = null; setEntitlement(null); setSubscription(null); setConsents({ liability_waiver: false, biometric: false }) }
     })
 
     return () => sub.subscription.unsubscribe()
