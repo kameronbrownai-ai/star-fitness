@@ -301,7 +301,12 @@ export default function AIWorkoutChat({ inline = false }) {
   const [showPoseCamera, setShowPoseCamera] = useState(false)
   const [showMediaMenu, setShowMediaMenu] = useState(false)
 
-  const { user: authUser, hasVision, openAuth, requireConsent, hasAccepted } = useAuth()
+  const { user: authUser, entitlement, hasVision, openAuth, requireConsent, hasAccepted } = useAuth()
+
+  // The free-session limit is for people without a plan. Anyone on a paid plan
+  // or an active trial is never limited, and a signed-in member is not locked
+  // out while their plan is still loading.
+  const limited = !authUser || entitlement?.access === false
   const navigate = useNavigate()
 
   // Voice + camera are Elite/trial features. Free & Training get text coaching.
@@ -362,6 +367,11 @@ export default function AIWorkoutChat({ inline = false }) {
     setMessages([{ role: 'assistant', content: getGreeting(profile, history) }])
     setPhase('chat')
   }, [])
+
+  // The screens above are chosen before the member's plan is known.
+  useEffect(() => {
+    if (!limited && (phase === 'paywall' || phase === 'session-limit')) handleNewSession()
+  }, [limited, phase])
 
   useEffect(() => {
     if (open && phase === 'chat') {
@@ -440,7 +450,7 @@ export default function AIWorkoutChat({ inline = false }) {
       const count = startSession()
       sessionStarted.current = true
       sessionMsgsRef.current = 0
-      if (count > FREE_SESSIONS) {
+      if (limited && count > FREE_SESSIONS) {
         setPhase('paywall')
         return
       }
@@ -502,12 +512,17 @@ export default function AIWorkoutChat({ inline = false }) {
 
       // Check session limit
       if (msgCount >= MSGS_PER_SESSION) {
-        voiceModeRef.current = false
-        setVoiceMode(false)
-        const firstUserMsg = finalMessages.find(m => m.role === 'user')
+        const userMsgs = finalMessages.filter(m => m.role === 'user')
+        const firstUserMsg = userMsgs.at(-MSGS_PER_SESSION) || userMsgs[0]
         if (firstUserMsg) addSessionNote(firstUserMsg.content.slice(0, 120))
-        const sessionCount = getSessionCount()
-        setPhase(sessionCount >= FREE_SESSIONS ? 'paywall' : 'session-limit')
+        if (limited) {
+          voiceModeRef.current = false
+          setVoiceMode(false)
+          const sessionCount = getSessionCount()
+          setPhase(sessionCount >= FREE_SESSIONS ? 'paywall' : 'session-limit')
+        } else {
+          sessionStarted.current = false // keep talking; the next message counts as a new session
+        }
       }
     } catch {
       setError('Connection issue, make sure the server is running.')
@@ -631,7 +646,7 @@ export default function AIWorkoutChat({ inline = false }) {
   }
 
   const msgsRemaining = MSGS_PER_SESSION - sessionMsgs
-  const showWarning = sessionStarted.current && msgsRemaining <= WARN_AT && msgsRemaining > 0
+  const showWarning = limited && sessionStarted.current && msgsRemaining <= WARN_AT && msgsRemaining > 0
   const profile = getProfile()
 
   const headerSubtitle = (() => {
